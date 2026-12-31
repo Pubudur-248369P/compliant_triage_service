@@ -1,0 +1,36 @@
+name: Deploy approved model
+# Separate from training. Leave the ARN empty for the latest approved version,
+# or paste an earlier approved ARN to roll back.
+on:
+  workflow_dispatch:
+    inputs:
+      package_arn:
+        description: "Approved model package ARN (empty = latest approved)"
+        required: false
+permissions:
+  contents: read
+  id-token: write
+concurrency: deploy-model
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - run: pip install boto3
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Deploy and verify
+        env:
+          ROLE_ARN: ${{ vars.SAGEMAKER_ROLE_ARN }}
+          PACKAGE_ARN: ${{ inputs.package_arn }}
+        run: |
+          args=(deploy --role-arn "$ROLE_ARN")
+          if [ -n "$PACKAGE_ARN" ]; then args+=(--package-arn "$PACKAGE_ARN"); fi
+          python ml/deploy/release.py "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash

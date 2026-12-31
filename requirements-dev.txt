@@ -1,0 +1,7 @@
+boto3
+pandas<3
+scikit-learn
+pytest
+cfn-lint
+moto[s3,sts]
+-r requirements-pipeline.txt

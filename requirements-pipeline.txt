@@ -1,0 +1,3 @@
+sagemaker==2.245.0
+pandas<3
+pytz

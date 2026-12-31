@@ -1,0 +1,144 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Complaint triage API with a guarded foundation model
+
+Parameters:
+  EndpointName:
+    Type: String
+    Default: complaint-triage
+  BedrockModelId:
+    Type: String
+    Default: apac.amazon.nova-lite-v1:0
+    Description: Model ID, or an inference profile ID
+  BedrockFoundationModel:
+    Type: String
+    Default: amazon.nova-lite-v1:0
+    Description: The underlying model, for the IAM policy
+  FailureMode:
+    Type: String
+    Default: none
+    AllowedValues: [none, bedrock_down, invalid_output, unsafe_output, classifier_down]
+    Description: Demo switch. Keep at none.
+
+Resources:
+  Api:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: v1
+      Auth:
+        DefaultAuthorizer: AWS_IAM
+        InvokeRole: NONE
+      MethodSettings:
+        - ResourcePath: "/*"
+          HttpMethod: "*"
+          ThrottlingRateLimit: 2
+          ThrottlingBurstLimit: 5
+
+  Guardrail:
+    Type: AWS::Bedrock::Guardrail
+    Properties:
+      Name: !Sub "${AWS::StackName}-guardrail"
+      BlockedInputMessaging: Blocked by policy.
+      BlockedOutputsMessaging: Blocked by policy.
+      ContentPolicyConfig:
+        FiltersConfig:
+          - { Type: PROMPT_ATTACK, InputStrength: HIGH, OutputStrength: NONE }
+          # Angry customers are normal input, so input is lenient and output is strict.
+          - { Type: INSULTS, InputStrength: LOW, OutputStrength: HIGH }
+          - { Type: HATE, InputStrength: MEDIUM, OutputStrength: HIGH }
+          - { Type: VIOLENCE, InputStrength: MEDIUM, OutputStrength: HIGH }
+          - { Type: SEXUAL, InputStrength: MEDIUM, OutputStrength: HIGH }
+          - { Type: MISCONDUCT, InputStrength: LOW, OutputStrength: HIGH }
+      SensitiveInformationPolicyConfig:
+        # Second line of defence: the application has already masked these.
+        PiiEntitiesConfig:
+          - { Type: NAME, Action: BLOCK }
+          - { Type: EMAIL, Action: BLOCK }
+          - { Type: PHONE, Action: BLOCK }
+          - { Type: ADDRESS, Action: BLOCK }
+          - { Type: CREDIT_DEBIT_CARD_NUMBER, Action: BLOCK }
+        RegexesConfig:
+          - Name: sri-lanka-nic
+            Description: Old and new Sri Lankan national identity card numbers
+            Pattern: '\b(\d{9}[VvXx]|(19|20)\d{10})\b'
+            Action: BLOCK
+
+  GuardrailVersion:
+    Type: AWS::Bedrock::GuardrailVersion
+    Properties:
+      GuardrailIdentifier: !GetAtt Guardrail.GuardrailId
+      Description: Revision 1. Change this text whenever the policy changes.
+
+  ComplaintsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: complaintId, AttributeType: S }]
+      KeySchema: [{ AttributeName: complaintId, KeyType: HASH }]
+      SSESpecification: { SSEEnabled: false }
+      TimeToLiveSpecification: { AttributeName: expiresAt, Enabled: true }
+
+  ReviewQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      SqsManagedSseEnabled: true
+      MessageRetentionPeriod: 604800
+
+  TriageLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-triage"
+      RetentionInDays: 7
+
+  TriageFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: TriageLogs
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-triage"
+      Runtime: python3.12
+      Handler: app.lambda_handler
+      CodeUri: src/triage/
+      MemorySize: 512
+      Timeout: 28
+      Environment:
+        Variables:
+          ENDPOINT_NAME: !Ref EndpointName
+          BEDROCK_MODEL_ID: !Ref BedrockModelId
+          GUARDRAIL_ID: !GetAtt Guardrail.GuardrailId
+          GUARDRAIL_VERSION: !GetAtt GuardrailVersion.Version
+          TABLE_NAME: !Ref ComplaintsTable
+          REVIEW_QUEUE_URL: !Ref ReviewQueue
+          FAILURE_MODE: !Ref FailureMode
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: sagemaker:InvokeEndpoint
+              Resource: !Sub "arn:${AWS::Partition}:sagemaker:${AWS::Region}:${AWS::AccountId}:endpoint/${EndpointName}"
+            - Effect: Allow
+              Action: bedrock:InvokeModel
+              Resource:
+                - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${BedrockModelId}"
+                - !Sub "arn:${AWS::Partition}:bedrock:*::foundation-model/${BedrockFoundationModel}"
+            - Effect: Allow
+              Action: bedrock:ApplyGuardrail
+              Resource: !GetAtt Guardrail.GuardrailArn
+            - Effect: Allow
+              Action: dynamodb:PutItem
+              Resource: !GetAtt ComplaintsTable.Arn
+            - Effect: Allow
+              Action: sqs:SendMessage
+              Resource: !GetAtt ReviewQueue.Arn
+      Events:
+        Submit:
+          Type: Api
+          Properties: { RestApiId: !Ref Api, Path: /complaints, Method: post }
+
+Outputs:
+  ApiUrl:
+    Value: !Sub "https://${Api}.execute-api.${AWS::Region}.amazonaws.com/v1/complaints"
+  FunctionName:
+    Value: !Ref TriageFunction
+  ReviewQueueUrl:
+    Value: !Ref ReviewQueue
+  TableName:
+    Value: !Ref ComplaintsTable

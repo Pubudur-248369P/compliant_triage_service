@@ -1,0 +1,6 @@
+{
+  "min_macro_f1": 0.85,
+  "min_fraud_recall": 0.85,
+  "min_any_team_recall": 0.75,
+  "min_test_rows": 1000
+}

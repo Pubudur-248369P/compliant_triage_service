@@ -1,0 +1,39 @@
+name: Train and register model
+on:
+  workflow_dispatch:
+    inputs:
+      train_fraction:
+        description: "1.0 = normal. 0.01 = weak model, to show the gate refusing it."
+        default: "1.0"
+      instance_type:
+        default: ml.t3.medium
+  push:
+    branches: [main]
+    paths: ["ml/src/**", "ml/config/**", "ml/data/raw/**", "ml/pipeline.py"]
+permissions:
+  contents: read
+  id-token: write
+concurrency: train-model
+jobs:
+  train:
+    if: github.ref == 'refs/heads/main' && vars.AWS_BUILD_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements-pipeline.txt
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_BUILD_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Run SageMaker pipeline
+        env:
+          SAGEMAKER_ROLE_ARN: ${{ vars.SAGEMAKER_ROLE_ARN }}
+          ML_BUCKET: ${{ vars.ML_BUCKET }}
+          TRAIN_FRACTION: ${{ inputs.train_fraction || '1.0' }}
+          INSTANCE_TYPE: ${{ inputs.instance_type || 'ml.t3.medium' }}
+        run: >
+          python ml/pipeline.py --train-fraction "$TRAIN_FRACTION"
+          --instance-type "$INSTANCE_TYPE"

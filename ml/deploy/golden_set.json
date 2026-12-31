@@ -1,0 +1,12 @@
+[
+  {"text": "Someone stole my card and I want to report it", "team": "fraud_security"},
+  {"text": "There is a card payment on my account that I did not make", "team": "fraud_security"},
+  {"text": "My new card still has not arrived in the post", "team": "card_services"},
+  {"text": "My PIN is blocked, how do I unblock it?", "team": "card_services"},
+  {"text": "The transfer I sent has not reached the recipient", "team": "transfers_topups"},
+  {"text": "Why is my transfer still pending?", "team": "transfers_topups"},
+  {"text": "The ATM gave me the wrong amount of cash", "team": "cash_atm"},
+  {"text": "I was charged twice for the same purchase", "team": "fees_refunds"},
+  {"text": "How do I get a refund for an item I bought?", "team": "fees_refunds"},
+  {"text": "I need to change my home address in my personal details", "team": "accounts_identity"}
+]

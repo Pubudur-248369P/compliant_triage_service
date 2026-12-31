@@ -72,6 +72,7 @@ Resources:
                   - sagemaker:DescribeProcessingJob
                   - sagemaker:StopProcessingJob
                   - sagemaker:CreateModelPackage
+                  - sagemaker:CreateModelPackageGroup
                   - sagemaker:DescribeModelPackage
                   - sagemaker:DescribeModelPackageGroup
                   - sagemaker:AddTags

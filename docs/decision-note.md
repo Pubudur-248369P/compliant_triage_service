@@ -27,7 +27,8 @@ allowed to. The deployment workflow refuses any version that is not approved.
 **Foundation model safety.** (1) Personal data is masked in our own code before the text is stored,
 logged or sent to any model. (2) A Bedrock guardrail checks input and output for personal data,
 harmful content and prompt attacks, and blocks if masking missed something. (3) Output must be
-JSON with exactly three fields, an allowed urgency and a length limit. (4) Our policy then rejects
+JSON with exactly three fields, an allowed urgency, a length limit and no
+invented placeholders. (4) Our policy then rejects
 promises of refunds, requests for PINs or OTPs, links, personal data and any number the customer
 did not give. Rejected text is never returned or stored.
 

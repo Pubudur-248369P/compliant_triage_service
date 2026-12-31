@@ -30,7 +30,7 @@ git push -u origin main
 In CloudShell:
 ```bash
 git clone https://github.com/OWNER/REPO.git && cd REPO
-pip install --user boto3
+pip install boto3
 bash scripts/bootstrap.sh OWNER/REPO you@example.com
 ```
 

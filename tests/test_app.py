@@ -121,6 +121,14 @@ def test_bad_model_results_are_withheld_and_reviewed(run, answers, reason, calls
     assert fake.names().count("converse") == calls and "send_message" in fake.names()
 
 
+def test_invented_placeholder_is_retried_but_masked_ones_are_allowed(run):
+    invented = {**GOOD, "handoverNote": "Check transaction ID [TRANSACTION_ID]."}
+    assert run([invented, GOOD])[1]["aiSummary"] == GOOD
+    assert run([invented] * 2)[1]["reviewReasons"] == ["INVALID_MODEL_OUTPUT"]
+    masked = {**GOOD, "handoverNote": "Contact the customer on [PHONE]."}
+    assert run([masked])[1]["aiSummary"] == masked
+
+
 def test_retry_recovers(run):
     assert run([error("ThrottlingException"), GOOD])[1]["status"] == "ROUTED"
 

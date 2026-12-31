@@ -1,4 +1,4 @@
-s# Reused material
+# Reused material
 
 **Workshop code** - [rav94/ai-signal-insight-action-workshop](https://github.com/rav94/ai-signal-insight-action-workshop),
 MIT License, Copyright (c) 2026 Emojot Inc.
